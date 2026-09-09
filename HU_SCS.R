@@ -493,8 +493,9 @@ dir_resumen <- file.path(dir_outputs, "Resumen")
 if (!dir.exists(dir_resumen)) dir.create(dir_resumen, recursive = TRUE)
 
 header_style <- openxlsx::createStyle(textDecoration = "bold", halign = "center", valign = "center")
+title_style <- openxlsx::createStyle(textDecoration = "bold", halign = "center", valign = "center")
 
-generar_resumen <- function(nombre_archivo, calcular_valor) {
+generar_resumen <- function(nombre_archivo, titulo, calcular_valor) {
   wb_resumen <- openxlsx::createWorkbook()
 
   for (periodo in periodos) {
@@ -522,9 +523,22 @@ generar_resumen <- function(nombre_archivo, calcular_valor) {
 
     df_resumen <- do.call(rbind, resumen_rows)
     colnames(df_resumen) <- c("T_(years)", "Storm_Duration_(hrs)", "Storm", cuencas)
-    openxlsx::writeData(wb_resumen, sheet_name, df_resumen, headerStyle = header_style)
+    ancho_tabla <- 3 + length(cuencas)
+    openxlsx::writeData(
+      wb_resumen, sheet_name, titulo,
+      startRow = 1, startCol = 1, colNames = FALSE
+    )
+    openxlsx::mergeCells(wb_resumen, sheet_name, cols = 1:ancho_tabla, rows = 1)
+    openxlsx::addStyle(
+      wb_resumen, sheet_name, title_style,
+      rows = 1, cols = 1:ancho_tabla, gridExpand = TRUE
+    )
+    openxlsx::writeData(
+      wb_resumen, sheet_name, df_resumen,
+      startRow = 2, headerStyle = header_style
+    )
 
-    fila_maximo <- nrow(df_resumen) + 2
+    fila_maximo <- nrow(df_resumen) + 3
     fila_duracion <- fila_maximo + 1
     fila_tormenta <- fila_duracion + 1
     openxlsx::writeData(wb_resumen, sheet_name, "Maximo", startCol = 3, startRow = fila_maximo)
@@ -560,10 +574,10 @@ generar_resumen <- function(nombre_archivo, calcular_valor) {
     n_tormentas <- length(names(Tormentas))
     n_duraciones <- length(duraciones)
     if (nrow(df_resumen) > 0) {
-      openxlsx::mergeCells(wb_resumen, sheet_name, cols = 1, rows = 2:(nrow(df_resumen) + 1))
+      openxlsx::mergeCells(wb_resumen, sheet_name, cols = 1, rows = 3:(nrow(df_resumen) + 2))
       if (n_tormentas > 1) {
         for (i in seq_len(n_duraciones)) {
-          first_row <- 2 + (i - 1) * n_tormentas
+          first_row <- 3 + (i - 1) * n_tormentas
           last_row <- first_row + n_tormentas - 1
           openxlsx::mergeCells(wb_resumen, sheet_name, cols = 2, rows = first_row:last_row)
         }
@@ -581,11 +595,11 @@ generar_resumen <- function(nombre_archivo, calcular_valor) {
   )
 }
 
-generar_resumen("Caudal_maximo.xlsx", function(hed, dt) {
+generar_resumen("Caudal_maximo.xlsx", "Caudal Máximo (m3/s)", function(hed, dt) {
   max(hed[["q"]], na.rm = TRUE)
 })
 
-generar_resumen("Volumen.xlsx", function(hed, dt) {
+generar_resumen("Volumen.xlsx", "Volumen (m3)", function(hed, dt) {
   sum(hed[["q"]], na.rm = TRUE) * dt * 3600
 })
 
