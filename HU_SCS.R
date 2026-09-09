@@ -489,6 +489,106 @@ safe_name <- function(x) {
   s
 }
 
+dir_resumen <- file.path(dir_outputs, "Resumen")
+if (!dir.exists(dir_resumen)) dir.create(dir_resumen, recursive = TRUE)
+
+header_style <- openxlsx::createStyle(textDecoration = "bold", halign = "center", valign = "center")
+
+generar_resumen <- function(nombre_archivo, calcular_valor) {
+  wb_resumen <- openxlsx::createWorkbook()
+
+  for (periodo in periodos) {
+    sheet_name <- paste0("T", safe_name(periodo))
+    openxlsx::addWorksheet(wb_resumen, sheet_name)
+
+    resumen_rows <- list()
+    for (dur in duraciones) {
+      for (nombre_tormenta in names(Tormentas)) {
+        valores_cuencas <- sapply(cuencas, function(cuenca) {
+          hed <- HED[[cuenca]][[nombre_tormenta]][[periodo]][[dur]]
+          calcular_valor(hed, Param_HUS[cuenca, "dt"])
+        })
+
+        resumen_rows[[length(resumen_rows) + 1]] <- data.frame(
+          T_years = as.character(periodo),
+          Storm_Duration_hrs = as.numeric(dur),
+          Storm = nombre_tormenta,
+          as.list(valores_cuencas),
+          check.names = FALSE,
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+
+    df_resumen <- do.call(rbind, resumen_rows)
+    colnames(df_resumen) <- c("T_(years)", "Storm_Duration_(hrs)", "Storm", cuencas)
+    openxlsx::writeData(wb_resumen, sheet_name, df_resumen, headerStyle = header_style)
+
+    fila_maximo <- nrow(df_resumen) + 2
+    fila_duracion <- fila_maximo + 1
+    fila_tormenta <- fila_duracion + 1
+    openxlsx::writeData(wb_resumen, sheet_name, "Maximo", startCol = 3, startRow = fila_maximo)
+    openxlsx::writeData(wb_resumen, sheet_name, "Duracion", startCol = 3, startRow = fila_duracion)
+    openxlsx::writeData(wb_resumen, sheet_name, "Tormenta", startCol = 3, startRow = fila_tormenta)
+
+    for (i in seq_along(cuencas)) {
+      cuenca <- cuencas[i]
+      valores <- df_resumen[[cuenca]]
+      indice_maximo <- which.max(valores)
+      col_cuenca <- 3 + i
+
+      openxlsx::writeData(
+        wb_resumen, sheet_name, valores[indice_maximo],
+        startCol = col_cuenca, startRow = fila_maximo, colNames = FALSE
+      )
+      openxlsx::writeData(
+        wb_resumen, sheet_name, df_resumen[["Storm_Duration_(hrs)"]][indice_maximo],
+        startCol = col_cuenca, startRow = fila_duracion, colNames = FALSE
+      )
+      openxlsx::writeData(
+        wb_resumen, sheet_name, df_resumen[["Storm"]][indice_maximo],
+        startCol = col_cuenca, startRow = fila_tormenta, colNames = FALSE
+      )
+    }
+
+    openxlsx::addStyle(
+      wb_resumen, sheet_name, header_style,
+      rows = fila_maximo:fila_tormenta, cols = 3,
+      gridExpand = TRUE
+    )
+
+    n_tormentas <- length(names(Tormentas))
+    n_duraciones <- length(duraciones)
+    if (nrow(df_resumen) > 0) {
+      openxlsx::mergeCells(wb_resumen, sheet_name, cols = 1, rows = 2:(nrow(df_resumen) + 1))
+      if (n_tormentas > 1) {
+        for (i in seq_len(n_duraciones)) {
+          first_row <- 2 + (i - 1) * n_tormentas
+          last_row <- first_row + n_tormentas - 1
+          openxlsx::mergeCells(wb_resumen, sheet_name, cols = 2, rows = first_row:last_row)
+        }
+      }
+    }
+
+    openxlsx::setColWidths(wb_resumen, sheet_name, cols = 1:3, widths = "auto")
+    openxlsx::setColWidths(wb_resumen, sheet_name, cols = seq.int(4, 3 + length(cuencas)), widths = "auto")
+  }
+
+  openxlsx::saveWorkbook(
+    wb_resumen,
+    file.path(dir_resumen, nombre_archivo),
+    overwrite = TRUE
+  )
+}
+
+generar_resumen("Caudal_maximo.xlsx", function(hed, dt) {
+  max(hed[["q"]], na.rm = TRUE)
+})
+
+generar_resumen("Volumen.xlsx", function(hed, dt) {
+  sum(hed[["q"]], na.rm = TRUE) * dt * 3600
+})
+
 for (cuenca in cuencas) {
   dir_cuenca <- file.path(dir_outputs, safe_name(cuenca))
   if (!dir.exists(dir_cuenca)) dir.create(dir_cuenca, recursive = TRUE)
