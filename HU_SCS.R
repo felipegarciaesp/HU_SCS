@@ -609,38 +609,38 @@ for (cuenca in cuencas) {
 
   dt <- Param_HUS[cuenca, "dt"]
 
-  for (nombre_tormenta in names(Tormentas)) {
-    dir_tormenta <- file.path(dir_cuenca, safe_name(nombre_tormenta))
-    if (!dir.exists(dir_tormenta)) dir.create(dir_tormenta, recursive = TRUE)
+  for (periodo in periodos) {
+    dir_periodo <- file.path(dir_cuenca, paste0("T", safe_name(periodo)))
+    if (!dir.exists(dir_periodo)) dir.create(dir_periodo, recursive = TRUE)
 
     wb <- openxlsx::createWorkbook()
     resumen_rows <- list()
     datos_rows <- list()
 
-    for (j in seq_along(periodos)) {
-      periodo <- periodos[j]
-      # Grafico por periodo con todas las duraciones superpuestas.
-      labels_dur <- paste0(duraciones, "h")
+    for (k in seq_along(duraciones)) {
+      dur <- duraciones[k]
+      # Grafico por duracion con todas las tormentas superpuestas.
+      labels_tormenta <- names(Tormentas)
       paleta_alto_contraste <- c(
         "#0072B2", "#D55E00", "#009E73", "#CC79A7",
         "#E69F00", "#56B4E9", "#F0E442", "#000000"
       )
-      colores <- rep(paleta_alto_contraste, length.out = length(duraciones))
-      tipos_linea <- rep(c(1, 2, 3, 4, 5, 6), length.out = length(duraciones))
+      colores <- rep(paleta_alto_contraste, length.out = length(labels_tormenta))
+      tipos_linea <- rep(c(1, 2, 3, 4, 5, 6), length.out = length(labels_tormenta))
 
-      y_max <- max(sapply(duraciones, function(dur) {
+      y_max <- max(sapply(labels_tormenta, function(nombre_tormenta) {
         max(HED[[cuenca]][[nombre_tormenta]][[periodo]][[dur]][["q"]], na.rm = TRUE)
       }), na.rm = TRUE)
 
-      x_max <- max(sapply(duraciones, function(dur) {
+      x_max <- max(sapply(labels_tormenta, function(nombre_tormenta) {
         max(HED[[cuenca]][[nombre_tormenta]][[periodo]][[dur]][["time"]], na.rm = TRUE)
       }), na.rm = TRUE)
 
       # Nombre muy corto y secuencial para evitar rutas invalidas/largas en Windows.
-      png_file <- file.path(dir_tormenta, sprintf("HED_%02d.png", j))
+      png_file <- file.path(dir_periodo, sprintf("HED_%02d.png", k))
 
-      if (!dir.exists(dir_tormenta)) {
-        stop(sprintf("No existe carpeta de salida para graficos: %s", dir_tormenta))
+      if (!dir.exists(dir_periodo)) {
+        stop(sprintf("No existe carpeta de salida para graficos: %s", dir_periodo))
       }
 
       # Verificacion defensiva de ruta para evitar error "invalid 'filename'" en Windows.
@@ -656,8 +656,8 @@ for (cuenca in cuencas) {
       if (!png_opened) {
         grDevices::png(filename = png_file, width = 1400, height = 900, res = 140)
       }
-      first_dur <- duraciones[1]
-      first_hed <- HED[[cuenca]][[nombre_tormenta]][[periodo]][[first_dur]]
+      first_tormenta <- labels_tormenta[1]
+      first_hed <- HED[[cuenca]][[first_tormenta]][[periodo]][[dur]]
 
       plot(
         first_hed[["time"]], first_hed[["q"]],
@@ -665,29 +665,29 @@ for (cuenca in cuencas) {
         xlim = c(0, ifelse(is.finite(x_max) && x_max > 0, x_max, max(first_hed[["time"]], na.rm = TRUE))),
         ylim = c(0, ifelse(is.finite(y_max) && y_max > 0, y_max * 1.05, max(first_hed[["q"]], na.rm = TRUE))),
         xlab = "Tiempo [h]", ylab = "Caudal [m3/s]",
-        main = paste0("HED - Cuenca: ", cuenca, " | Tormenta: ", nombre_tormenta, " | T=", periodo)
+        main = paste0("HED - Cuenca: ", cuenca, " | T=", periodo, " | Duracion=", dur, "h")
       )
 
-      if (length(duraciones) > 1) {
-        for (i in 2:length(duraciones)) {
-          dur_i <- duraciones[i]
-          hed_i <- HED[[cuenca]][[nombre_tormenta]][[periodo]][[dur_i]]
+      if (length(labels_tormenta) > 1) {
+        for (i in 2:length(labels_tormenta)) {
+          nombre_tormenta_i <- labels_tormenta[i]
+          hed_i <- HED[[cuenca]][[nombre_tormenta_i]][[periodo]][[dur]]
           lines(hed_i[["time"]], hed_i[["q"]], lwd = 2.2, col = colores[i], lty = tipos_linea[i])
         }
       }
 
       legend(
         "topleft",
-        legend = labels_dur,
+        legend = labels_tormenta,
         col = colores,
         lwd = 2.2,
         lty = tipos_linea,
-        title = "Duracion"
+        title = "Tormenta"
       )
       grid(col = "gray85")
       grDevices::dev.off()
 
-      for (dur in duraciones) {
+      for (nombre_tormenta in labels_tormenta) {
         hed <- HED[[cuenca]][[nombre_tormenta]][[periodo]][[dur]]
 
         q_max <- max(hed[["q"]], na.rm = TRUE)
@@ -760,7 +760,7 @@ for (cuenca in cuencas) {
       "Pp_total_inc_(mm)", "Pp_total_cum_(mm)", "Pp_eff_inc_(mm)", "Pp_eff_cum_(mm)"
     )
 
-    # Hoja resumen por periodo/duracion (q_max y volumen)
+    # Hoja resumen por duracion/tormenta (q_max y volumen)
     openxlsx::addWorksheet(wb, "Resumen")
     openxlsx::writeData(wb, "Resumen", df_resumen)
 
@@ -768,7 +768,7 @@ for (cuenca in cuencas) {
     openxlsx::addWorksheet(wb, "HED_series")
     openxlsx::writeData(wb, "HED_series", df_datos)
 
-    out_xlsx <- file.path(dir_tormenta, "HED_resultados.xlsx")
+    out_xlsx <- file.path(dir_periodo, "HED_resultados.xlsx")
     openxlsx::saveWorkbook(wb, out_xlsx, overwrite = TRUE)
   }
 }
