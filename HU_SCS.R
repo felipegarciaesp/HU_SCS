@@ -677,7 +677,7 @@ for (cuenca in cuencas) {
       }
 
       legend(
-        "topleft",
+        "topright",
         legend = labels_tormenta,
         col = colores,
         lwd = 2.2,
